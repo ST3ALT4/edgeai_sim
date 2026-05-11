@@ -1,0 +1,46 @@
+ARG BASE_IMAGE=dustynv/jetson-inference:r32.7.1
+FROM ${BASE_IMAGE}
+
+# ── System libraries for headless OpenCV (no X11/display needed) ──
+RUN apt-get update -qq && \
+    apt-get install -y --no-install-recommends \
+      libgl1 \
+      libglib2.0-0 && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
+# ── Remove display-linked pip OpenCV that shadows system package ──
+RUN python3 -m pip uninstall -y \
+      opencv-python opencv-contrib-python 2>/dev/null; \
+    rm -rf /usr/local/lib/python3.6/dist-packages/cv2* \
+           /usr/local/lib/python3.6/dist-packages/opencv_python* 2>/dev/null; \
+    true
+
+# ── Python deps ──
+RUN python3 -m pip install --no-cache-dir "numpy>=1.19,<2.0" flask
+
+# ── CUDA stub symlinks → write to /usr/local/lib (writable, not read-only stubs dir) ──
+RUN mkdir -p /usr/local/lib/cuda-stubs && \
+    for stub in /usr/local/cuda-10.2/targets/aarch64-linux/lib/stubs/*.so; do \
+        base=$(basename "$stub"); \
+        ln -sf "$stub" "/usr/local/lib/cuda-stubs/${base}.10" || true; \
+    done && \
+    echo "/usr/local/lib/cuda-stubs" > /etc/ld.so.conf.d/cuda-stubs.conf && \
+    ldconfig
+
+# ── Register Tegra libcuda so container finds the real driver ──
+RUN echo "/usr/lib/aarch64-linux-gnu/tegra" > /etc/ld.so.conf.d/tegra.conf && \
+    ldconfig
+
+# ── CUDA environment ──
+ENV PATH=/usr/local/cuda-10.2/bin:${PATH}
+ENV LD_LIBRARY_PATH=/usr/local/cuda-10.2/lib64:\
+/usr/local/cuda-10.2/targets/aarch64-linux/lib:\
+/usr/lib/aarch64-linux-gnu/tegra:\
+/usr/local/lib/cuda-stubs:\
+${LD_LIBRARY_PATH}
+
+ENV CUDA_HOME=/usr/local/cuda-10.2
+ENV CUDA_PATH=/usr/local/cuda-10.2
+
+WORKDIR /workspace/Particle_SIMULATOR
