@@ -159,8 +159,7 @@ class _JetsonBackend:
         self._cudaFromNumpy = ju.cudaFromNumpy
         self._cudaDeviceSynchronize = ju.cudaDeviceSynchronize
         
-        # Explicitly using resnet18-hand
-        model_name = "resnet18-hand"
+        model_name = JETSON_POSE_MODEL
         threshold = float(os.environ.get("JETSON_POSE_THRESHOLD", JETSON_POSE_THRESHOLD))
         self.net = ji.poseNet(model_name, threshold=threshold)
         self.name = f"jetson:{model_name}"

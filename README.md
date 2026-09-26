@@ -29,7 +29,7 @@ Set in `config.py` → `HAND_BACKEND` or via env var: `HAND_BACKEND=mock python3
 2) Install dependencies:
 
 ```bash
-pip install -r requirements.laptop.txt
+pip install -r requirements.txt
 ```
 
 3) Run:
@@ -79,14 +79,14 @@ HAND_BACKEND=jetson ./scripts/run_jetson.sh
 
 ### How the Jetson backend works
 
-The `jetson` backend uses `poseNet("resnet18-body")` — a body pose model that runs
-on CUDA at 30+ FPS. It detects 18 body keypoints including wrist positions.
+The `jetson` backend uses `poseNet("resnet18-hand")` — a hand pose model that runs
+on CUDA at 30+ FPS. It detects 21 hand keypoints.
 
-- **Wrist position** → controls particle physics (gravity, attraction, count, size)
-- **Wrist height** → simulates finger count (hand high = more fingers = different mode)
-- **Elbow-to-wrist angle** → controls vortex tilt
+- **Hand position** → controls particle physics (gravity, attraction, count, size)
+- **Fingers extended** → controls motion modes and color palettes
+- **Wrist tilt** → controls vortex rotation
 
-The camera should show your **upper body** (not just hands) for body pose detection.
+The camera should show your hands clearly for hand pose detection.
 
 ---
 
@@ -139,15 +139,15 @@ HAND_BACKEND=jetson python3 main.py
 ## Troubleshooting
 
 - **`ImportError: libGL.so.1`**: install `libgl1` and related system libs.
-- **`jetson_utils` import fails**: run `python3 scripts/diagnose_jetson.py` inside the container for full diagnostics.
+- **`jetson_utils` import fails**: check that you're running inside the `dustynv/jetson-inference` container or have JetPack installed.
 - **Camera open failed**: check `ls /dev/video*` and permissions (`sudo chmod 666 /dev/video0`).
 - **No window over SSH**: use VNC or `ssh -X` with a local X server.
 - **Slow over VNC**: expected — lower `FPS` to `15` and resolution to `320x240` in `config.py`.
-- **No body detected**: make sure upper body is visible in camera (not just hands close-up).
+- **No hand detected**: make sure your hand is clearly visible in the camera frame.
 
 ---
 
 ## Controls
 
-- `q` or `Esc`: quit
-- `r`: reset canvas
+All controls are gesture-based via hand tracking. See the in-browser HUD for details.
+A "Reset Canvas" button is available in the web UI.

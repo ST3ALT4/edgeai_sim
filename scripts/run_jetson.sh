@@ -30,6 +30,7 @@ log "Starting Particle Simulator — open http://$(hostname -I | awk '{print $1}
 
 exec docker run --rm -it --runtime nvidia --network host --ipc host \
   ${DEVICE_ARGS[@]+"${DEVICE_ARGS[@]}"} \
+  -e CAMERA_DEVICE="$CAMERA_DEVICE" \
   -e HAND_BACKEND="$HAND_BACKEND" \
   -e PYTHONIOENCODING="utf-8" \
   -v "$PROJECT_DIR":/workspace/Particle_SIMULATOR \

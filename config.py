@@ -14,9 +14,7 @@ WINDOW_TITLE = "Particle Simulator — Hand Controlled"
 # mock      -> synthetic hand data (smoke testing)
 HAND_BACKEND = "auto"
 
-# Jetson pose model — resnet18-body gives 18 body keypoints via CUDA.
-# We extract wrist positions (keypoints 9 & 10) as hand locations.
-# You can override with env var JETSON_POSE_MODEL.
+# Jetson pose model — resnet18-hand gives 21 hand keypoints via CUDA.
 JETSON_POSE_MODEL = "resnet18-hand"
 
 # Confidence threshold for Jetson pose backend
@@ -25,7 +23,7 @@ JETSON_POSE_THRESHOLD = 0.15
 # ── Particle limits ──────────────────────
 PARTICLE_COUNT_LOW    = 5 
 PARTICLE_COUNT_MID    = 20
-PARTICLE_COUNT_HIGH   = 50   # capped at 3000 for Windows perf (5000 on Jetson later)
+PARTICLE_COUNT_HIGH   = 50
 
 # ── Particle appearance ──────────────────
 SIZE_SMALL  = 2
@@ -47,7 +45,7 @@ MODE_WIND    = 1
 MODE_ORBITAL = 2
 MODE_CHAOS   = 3
 MODE_WAVE    = 4
-MODE_BOIDS   = 3          # bonus — may be slow
+MODE_BOIDS   = 5          # bonus — may be slow
 
 # ── Color palettes ───────────────────────
 PALETTES = {

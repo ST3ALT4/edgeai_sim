@@ -1,0 +1,22 @@
+# MediaMTX configuration for DeepStream WebRTC streaming
+# Documentation: https://github.com/bluenviron/mediamtx
+
+# RTSP Server configuration (DeepStream publishes here)
+rtsp: yes
+rtspAddress: :8554
+
+# WebRTC Server configuration (Browser connects here via WHEP)
+webrtc: yes
+webrtcAddress: :8889
+webrtcEncryption: no
+webrtcAllowStreamCreation: yes
+
+# API Server for management and status checks
+api: yes
+apiAddress: :9997
+
+paths:
+  # Path for DeepStream live stream
+  live:
+    source: publisher
+    sourceOnDemand: no

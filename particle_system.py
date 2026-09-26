@@ -5,7 +5,32 @@
 import numpy as np
 import colorsys
 import random
-from config import *
+from config import (
+    WIDTH,
+    HEIGHT,
+    PARTICLE_COUNT_LOW,
+    PARTICLE_COUNT_MID,
+    PARTICLE_COUNT_HIGH,
+    SIZE_SMALL,
+    SIZE_MEDIUM,
+    SIZE_LARGE,
+    GRAVITY_STRONG,
+    GRAVITY_ZERO,
+    GRAVITY_ANTI,
+    ATTRACT_STRONG,
+    ATTRACT_NEUTRAL,
+    REPEL_STRONG,
+    MODE_FREEZE,
+    MODE_WIND,
+    MODE_ORBITAL,
+    MODE_CHAOS,
+    MODE_WAVE,
+    MODE_BOIDS,
+    PALETTES,
+    PARTICLE_LIFETIME,
+    IMPLOSION_DIST,
+    BIGBANG_DIST,
+)
 
 
 class ParticleSystem:

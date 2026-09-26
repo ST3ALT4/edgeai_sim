@@ -5,12 +5,21 @@
 
 import cv2
 import numpy as np
+import os
 import time
 import threading
 import queue
 from flask import Flask, Response, render_template_string
 
-from config import *
+from config import (
+    WIDTH,
+    HEIGHT,
+    FPS,
+    TRAIL_ALPHA,
+    GRAVITY_STRONG,
+    GRAVITY_ZERO,
+    GRAVITY_ANTI,
+)
 from hand_tracker import HandTracker
 from particle_system import ParticleSystem
 
@@ -92,7 +101,12 @@ def _capture_loop():
     # ── Camera ───────────────────────────
     _status_msg = "Opening camera..."
     _PLACEHOLDER = _make_placeholder(_status_msg)
-    cap = cv2.VideoCapture(0)
+    cam_device = os.environ.get("CAMERA_DEVICE", "0")
+    cam_id = int(cam_device) if cam_device.isdigit() else cam_device
+    cap = cv2.VideoCapture(cam_id)
+    if not cap.isOpened() and cam_id != 0:
+        # Fallback to index 0 if specified path failed
+        cap = cv2.VideoCapture(0)
     if not cap.isOpened():
         _status_msg = "ERROR: Camera open failed"
         _PLACEHOLDER = _make_placeholder(_status_msg)
