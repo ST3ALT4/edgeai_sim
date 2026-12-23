@@ -6,41 +6,44 @@ This document provides architecture context, design patterns, testing strategies
 
 ## 1. Project Overview
 
-The **Particle Simulator** is a real-time, gesture-controlled physics simulation that captures video from a webcam, performs hand tracking and gesture recognition on GPU/CPU, simulates interactive physics particles using vectorized NumPy, and streams the output to a web browser.
+**Gravity Lab** is a real-time, gesture-controlled N-body gravity simulator that captures video from a webcam, tracks hands on GPU/CPU, simulates gravity with vectorized NumPy, and streams the output to a web browser.
 
 ### Key Capabilities
-- **Multi-Backend Hand Tracking**:
-  - `jetson`: NVIDIA Jetson TensorRT `resnet18-hand` poseNet via `jetson-inference` (CUDA zero-copy).
-  - `mediapipe`: Google MediaPipe Hand Landmarker (Float16) for x86/PC.
-  - `mock`: Synthetic landmark generation for headless smoke testing and CI.
-- **Physics & Particle Simulation**:
-  - Fully vectorized 2D physics engine handling gravity, vortex rotation, point/area spawning, and dual-hand interactions (implosion, big bang, orbit).
-- **Dual Web Streaming Pipelines**:
-  1. **Flask MJPEG**: Zero-dependency multipart HTTP streaming on port `5000` via `<img src="/video_feed">`.
-  2. **NVIDIA DeepStream + WebRTC**: Zero-copy hardware H.264 encoding (`nvv4l2h264enc`) via MediaMTX and WHEP on port `8080`.
+- **Hand tracking**: MediaPipe palm and landmark models, up to two hands. OpenCV DNN on the laptop (`opencv` backend); on the Nano, nvinfer finds palms and TensorRT's Python API finds landmarks. `mock` has no hands, for tests.
+- **Physics**:
+  - Symplectic (velocity Verlet) N-body engine with a fixed step. Do not add damping, speed caps or edge wrapping: they break energy conservation, which `smoke_test.py` checks.
+  - Massive bodies attract everything; tracers are massless test particles.
+  - Touching bodies merge inelastically (`resolve_collision()`): mass and momentum are conserved, kinetic energy is not, so each merge resets the drift baseline.
+- **Gestures**: pinch to create, grab and throw; fist for a gravity well; two open palms for time scale. Every essential action must work with one hand.
+- **Two runtimes, one `Lab`**:
+  1. `main.py` (laptop): OpenCV capture, CPU tracking, Flask MJPEG.
+  2. `ds_main.py` (Jetson Nano, in Docker): DeepStream pipeline, a probe that draws into each frame, `nvv4l2h264enc`, MediaMTX and WebRTC (WHEP).
 
 ---
 
 ## 2. Directory Layout
 
 ```
-├── config.py                 # Tunable constants, thresholds, palettes, and backend configs
-├── main.py                   # Flask MJPEG application & capture loop
-├── hand_tracker.py           # Backend abstraction (Jetson, MediaPipe, Mock)
-├── particle_system.py        # Vectorized NumPy physics engine
-├── smoke_test.py             # Headless verification script
-├── Dockerfile.jetson         # L4T R32.7.1 Docker environment for Jetson Nano
-├── requirements.txt          # x86/PC pip dependencies (OpenCV, MediaPipe, NumPy, Flask)
-├── requirements.jetson.txt   # Jetson pip dependencies (NumPy < 2.0, Flask)
-├── scripts/
-│   ├── build_jetson.sh       # Builds container image `particle-sim`
-│   └── run_jetson.sh         # Runs container with NVIDIA runtime and USB camera
-└── deepstream/
-    ├── mediamtx.yml          # MediaMTX RTSP-to-WebRTC (WHEP) configuration
-    ├── run_deepstream_pipeline.sh  # GStreamer hardware NVENC pipeline
-    ├── setup_and_run.sh      # One-click launcher for DeepStream WebRTC
-    └── web/
-        └── index.html        # HTML5 WHEP WebRTC web player
+├── config.py              # Tunable constants
+├── gravity_system.py      # N-body engine and presets
+├── gesture_controller.py  # Hands -> actions on the simulation
+├── lab.py                 # One session: simulation + gestures + drawing (both runtimes)
+├── web.py                 # Flask routes (both runtimes)
+├── templates/index.html   # The web page
+├── main.py                # Laptop runtime
+├── ds_main.py             # Nano runtime: the per-frame probe and start-up
+├── ds_pipeline.py         # Its GStreamer pipeline
+├── hand_tracker.py        # Hand features, naming; the laptop's tracker
+├── hand_models.py         # Pre/post-processing shared by both runtimes
+├── opencv_hands.py        # Hand models on the CPU
+├── trt_landmarks.py       # Landmark model on the GPU
+├── model_files.py         # Model locations, pinned downloads
+├── smoke_test.py          # Headless checks
+├── requirements.txt       # Same packages for the venv and the container
+├── networks/              # Models and cached TensorRT engines
+├── docker/Dockerfile      # Nano image
+├── deepstream/            # nvinfer and MediaMTX configuration
+└── scripts/               # setup_laptop.sh; build.sh and run.sh (Nano only)
 ```
 
 ---
@@ -48,19 +51,22 @@ The **Particle Simulator** is a real-time, gesture-controlled physics simulation
 ## 3. Development Guidelines & Constraints
 
 ### Compatibility & Platform Rules
-- **Jetson Nano (L4T / JetPack 4.6.x)**:
-  - Python version: Python 3.6.
-  - NumPy version: Must be `< 2.0` (e.g. `numpy>=1.19,<2.0`).
-  - OpenCV: Use system OpenCV (`python3-opencv`) linked to Tegra acceleration. Never install conflicting pip `opencv-python` inside L4T containers.
-  - CUDA: CUDA 10.2 / TensorRT 8.x.
+- **Python 3.6 everywhere**: do not use newer syntax or packages.
+- **DeepStream is for the Nano**: the x86 image is 11 GB, so do not build it on the laptop without asking.
+- **Jetson Nano (L4T R32.7.x)**: CUDA 10.2, TensorRT 8.2.1, DeepStream 6.0.1.
+  - CUDA, TensorRT and `libnvbufsurface` are mounted from the device when a container starts, so they (and `pyds`) cannot be imported during `docker build`.
+  - `OPENBLAS_CORETYPE=ARMV8` must be set before NumPy 1.19.5 is imported.
+  - The DeepStream base image has no OpenCV, so the pip wheel is used.
+- `networks/*.engine` files only fit the GPU and TensorRT version that built them.
 
-### Backend Abstraction
-- When adding or modifying tracking features, implement them against the normalized point format returned by `_extract_from_points()` in [`hand_tracker.py`](file:///home/ani/projects/particle_simulator/hand_tracker.py) so all backends (`mediapipe`, `jetson`, `mock`) remain consistent.
+### Hand tracking
+- Landmarks need a crop rotated upright. nvinfer can only crop straight rectangles, which is why they run in the probe.
+- Put model-independent code in `hand_models.py`, and pass hands on in the format of `hand_features()` in [`hand_tracker.py`](hand_tracker.py).
 
 ### Testing & Verification
-- Always test changes with [`smoke_test.py`](file:///home/ani/projects/particle_simulator/smoke_test.py):
+- Always test changes with [`smoke_test.py`](smoke_test.py):
   ```bash
-  python3 smoke_test.py --backend mock --frames 60
+  venv/bin/python smoke_test.py --backend mock --frames 60
   ```
 - Smoke test runs headlessly without camera hardware or display servers.
 
@@ -70,19 +76,14 @@ The **Particle Simulator** is a real-time, gesture-controlled physics simulation
 
 ### Running Locally (x86 / PC)
 ```bash
-python3 main.py
+scripts/setup_laptop.sh   # first time only
+venv/bin/python main.py
 # Open http://localhost:5000
 ```
 
-### Running on Jetson Nano (Docker)
+### Running on the Jetson Nano
 ```bash
-bash scripts/run_jetson.sh
-# Open http://<jetson-ip>:5000
-```
-
-### Running DeepStream WebRTC Pipeline
-```bash
-cd deepstream
-./setup_and_run.sh
-# Open http://<jetson-ip>:8080
+scripts/build.sh          # first time only
+scripts/run.sh
+# Open http://<nano-ip>:5000
 ```

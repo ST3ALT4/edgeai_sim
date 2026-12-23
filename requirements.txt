@@ -1,4 +1,10 @@
-opencv-python>=4.8
-mediapipe>=0.10.14
-numpy>=1.24
-flask>=2.0
+# Laptop dependencies for Python 3.6, matching the Jetson Nano (L4T R32.7.x).
+# Create the environment with scripts/setup_laptop.sh.
+#
+# The same file is installed in the Nano's container (docker/Dockerfile).
+#
+# These are the last releases that support Python 3.6. MediaPipe is absent
+# because it has no 3.6 build; its hand models run through OpenCV instead.
+numpy>=1.19,<1.20
+opencv-python-headless==4.6.0.66   # no GUI needed: output goes to the browser
+flask>=2.0,<2.1

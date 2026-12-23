@@ -1,22 +1,20 @@
-# MediaMTX configuration for DeepStream WebRTC streaming
-# Documentation: https://github.com/bluenviron/mediamtx
+# MediaMTX: takes the H.264 stream from ds_main.py over RTSP and serves it to
+# browsers over WebRTC (WHEP).
+logLevel: warn
 
-# RTSP Server configuration (DeepStream publishes here)
 rtsp: yes
 rtspAddress: :8554
+protocols: [tcp]
 
-# WebRTC Server configuration (Browser connects here via WHEP)
 webrtc: yes
 webrtcAddress: :8889
 webrtcEncryption: no
-webrtcAllowStreamCreation: yes
+webrtcAllowOrigin: '*'
 
-# API Server for management and status checks
-api: yes
-apiAddress: :9997
+rtmp: no
+hls: no
+srt: no
 
 paths:
-  # Path for DeepStream live stream
-  live:
+  lab:
     source: publisher
-    sourceOnDemand: no

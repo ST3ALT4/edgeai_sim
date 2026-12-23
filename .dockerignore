@@ -2,5 +2,6 @@ venv/
 .venv/
 __pycache__/
 *.pyc
-hand_landmarker.task
 .git/
+networks/*.engine
+*.log
