@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gravity Lab</title>
+<style>
+  :root {
+    --bg: #07080d; --panel: #10121c; --line: #23263a; --text: #e4e6f5;
+    --muted: #8a8fae; --accent: #8b7dff; --good: #6fdc9a; --warn: #ffcc66; --bad: #ff7a85;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); min-height: 100vh;
+         font: 14px/1.45 system-ui, 'Segoe UI', sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+           padding: 14px 22px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 1.05rem; letter-spacing: 3px; text-transform: uppercase; color: var(--accent); }
+  .pills { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+  .pill { padding: 3px 10px; border: 1px solid var(--line); border-radius: 99px;
+          font-size: 0.78rem; color: var(--muted); }
+  .pill b { color: var(--text); font-weight: 600; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+         background: var(--bad); margin-right: 6px; }
+  .dot.ok { background: var(--good); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px;
+         padding: 18px 22px; max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  .stage { position: relative; background: #000; border: 1px solid var(--line);
+           border-radius: 10px; overflow: hidden; aspect-ratio: {{ width }} / {{ height }}; }
+  .stage img, .stage video { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .stage .overlay { position: absolute; inset: 0; display: flex; align-items: center;
+                    justify-content: center; color: var(--muted); background: #000c; }
+  .stage .overlay[hidden] { display: none; }
+  .stage .fs { position: absolute; right: 10px; bottom: 10px; opacity: 0.7; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+            padding: 14px 16px; margin-bottom: 14px; }
+  section h2 { font-size: 0.72rem; letter-spacing: 2px; text-transform: uppercase;
+               color: var(--muted); margin-bottom: 10px; font-weight: 600; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+  .stat span { display: block; font-size: 0.72rem; color: var(--muted); }
+  .stat b { font-variant-numeric: tabular-nums; font-size: 1.02rem; font-weight: 600; }
+  canvas { width: 100%; height: 130px; display: block; }
+  .legend { display: flex; gap: 12px; font-size: 0.75rem; color: var(--muted); margin-top: 6px; }
+  .legend i { display: inline-block; width: 10px; height: 3px; margin-right: 5px; vertical-align: middle; }
+  .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .preset { text-align: left; padding: 9px 10px; }
+  .preset small { display: block; color: var(--muted); font-size: 0.72rem; margin-top: 2px; }
+  .preset.active { border-color: var(--accent); background: #1d1a3a; }
+  button { background: #171a29; color: var(--text); border: 1px solid var(--line);
+           border-radius: 8px; padding: 7px 12px; cursor: pointer; font: inherit;
+           transition: border-color .15s, background .15s; }
+  button:hover { border-color: var(--accent); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input[type=range] { flex: 1; accent-color: var(--accent); }
+  kbd { font: 0.72rem monospace; border: 1px solid var(--line); border-radius: 4px;
+        padding: 0 5px; color: var(--muted); }
+  .guide { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+           gap: 10px; margin-top: 14px; }
+  .guide div { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+               padding: 10px 12px; font-size: 0.82rem; color: var(--muted); }
+  .guide b { display: block; color: var(--text); margin-bottom: 2px; }
+  .drift-ok { color: var(--good); } .drift-warn { color: var(--warn); } .drift-off { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Gravity Lab</h1>
+  <div class="pills">
+    <span class="pill"><span class="dot" id="link-dot"></span><b id="link">Connecting</b></span>
+    <span class="pill">Tracking <b id="backend">–</b></span>
+    <span class="pill">Video <b>{{ 'WebRTC · H.264' if mode == 'webrtc' else 'MJPEG' }}</b></span>
+    <span class="pill">FPS <b id="fps">–</b></span>
+    <span class="pill">Hands <b id="hands">–</b></span>
+  </div>
+</header>
+
+<main>
+  <div>
+    <div class="stage" id="stage">
+      {% if mode == 'webrtc' %}
+      <video id="video" autoplay muted playsinline></video>
+      {% else %}
+      <img id="video" src="/video_feed" alt="">
+      {% endif %}
+      <div class="overlay" id="video-overlay">Connecting to video…</div>
+      <button class="fs" onclick="fullscreen()" title="Fullscreen (F)">⛶</button>
+    </div>
+    <div class="guide">
+      <div><b>Pinch empty space</b>Create a body. Hold to add mass, flick and release to launch.</div>
+      <div><b>Pinch a body</b>Grab it, move it, throw it.</div>
+      <div><b>Fist</b>Turns your hand into a gravity well.</div>
+      <div><b>Two open palms</b>Apart = faster time, together = slower.</div>
+    </div>
+  </div>
+
+  <aside>
+    <section>
+      <h2>Simulation</h2>
+      <div class="stats">
+        <div class="stat"><span>Simulated time</span><b id="sim_time">–</b></div>
+        <div class="stat"><span>Time scale</span><b id="time_scale">–</b></div>
+        <div class="stat"><span>Bodies</span><b id="bodies">–</b></div>
+        <div class="stat"><span>Merges</span><b id="merges">–</b></div>
+        <div class="stat"><span>Total energy</span><b id="energy">–</b></div>
+        <div class="stat"><span>Energy drift</span><b id="drift">–</b></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Energy</h2>
+      <canvas id="chart"></canvas>
+      <div class="legend">
+        <span><i style="background:#6fdc9a"></i>Kinetic</span>
+        <span><i style="background:#ff7a85"></i>Potential</span>
+        <span><i style="background:#e4e6f5"></i>Total</span>
+      </div>
+    </section>
+
+    <section>
+      <h2>Scenarios <kbd>1</kbd>–<kbd>5</kbd></h2>
+      <div class="presets">
+        {% for key, title, info in presets %}
+        <button class="preset" data-preset="{{ key }}" title="{{ info }}">{{ title }}<small>{{ info }}</small></button>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section>
+      <h2>Time</h2>
+      <div class="row" style="margin-bottom:10px">
+        <input type="range" id="speed" min="0" max="1000" value="500" aria-label="Time scale">
+      </div>
+      <div class="row">
+        <button onclick="send('pause')" id="pause">Pause <kbd>Space</kbd></button>
+        <button onclick="send('slower')">Slower <kbd>−</kbd></button>
+        <button onclick="send('faster')">Faster <kbd>+</kbd></button>
+        <button onclick="send('clear_trails')">Clear trails <kbd>C</kbd></button>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<script>
+const CONFIG = {{ config | safe }};
+const $ = id => document.getElementById(id);
+const presetKeys = [...document.querySelectorAll('[data-preset]')].map(b => b.dataset.preset);
+
+function send(name, value) {
+  return fetch('/command/' + name, {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(value === undefined ? {} : {value})
+  });
+}
+document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => send(b.dataset.preset));
+
+// ── Time slider: logarithmic between the server's limits ──
+let speedRange = [0.1, 3], dragging = false;
+const toScale = v => speedRange[0] * Math.pow(speedRange[1] / speedRange[0], v / 1000);
+const toSlider = s => 1000 * Math.log(s / speedRange[0]) / Math.log(speedRange[1] / speedRange[0]);
+$('speed').oninput = e => { dragging = true; $('time_scale').textContent = '×' + toScale(+e.target.value).toFixed(2); };
+$('speed').onchange = e => { dragging = false; send('time_scale', toScale(+e.target.value)); };
+
+// ── Keyboard shortcuts ──
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === ' ') { e.preventDefault(); send('pause'); }
+  else if (e.key === '+' || e.key === '=') send('faster');
+  else if (e.key === '-') send('slower');
+  else if (e.key === 'c' || e.key === 'C') send('clear_trails');
+  else if (e.key === 'f' || e.key === 'F') fullscreen();
+  else if (e.key >= '1' && e.key <= String(presetKeys.length)) send(presetKeys[+e.key - 1]);
+});
+function fullscreen() {
+  const stage = $('stage');
+  if (document.fullscreenElement) document.exitFullscreen(); else stage.requestFullscreen();
+}
+
+// ── Energy chart (last 30 s) ──
+const history = [];
+function drawChart() {
+  const canvas = $('chart'), dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  const ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+  if (history.length < 2) return;
+  const keys = [['kinetic', '#6fdc9a'], ['potential', '#ff7a85'], ['energy', '#e4e6f5']];
+  let lo = Infinity, hi = -Infinity;
+  history.forEach(p => keys.forEach(([k]) => { lo = Math.min(lo, p[k]); hi = Math.max(hi, p[k]); }));
+  if (hi - lo < 1e-9) { hi += 1; lo -= 1; }
+  const t0 = history[0].t, t1 = history[history.length - 1].t;
+  const x = t => (t - t0) / Math.max(t1 - t0, 1e-6) * (w - 4) + 2;
+  const y = v => h - 4 - (v - lo) / (hi - lo) * (h - 8);
+  if (lo < 0 && hi > 0) {   // zero line
+    ctx.strokeStyle = '#23263a'; ctx.beginPath(); ctx.moveTo(0, y(0)); ctx.lineTo(w, y(0)); ctx.stroke();
+  }
+  keys.forEach(([k, color]) => {
+    ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.beginPath();
+    history.forEach((p, i) => i ? ctx.lineTo(x(p.t), y(p[k])) : ctx.moveTo(x(p.t), y(p[k])));
+    ctx.stroke();
+  });
+}
+
+// ── Live state ──
+const fmt = v => Math.abs(v) >= 1e4 || (Math.abs(v) < 1e-2 && v !== 0) ? v.toExponential(2) : v.toFixed(1);
+let lastPreset = null;
+async function poll() {
+  try {
+    const s = await (await fetch('/state')).json();
+    $('link').textContent = 'Live'; $('link-dot').classList.add('ok');
+    if (!('fps' in s)) return;
+    $('backend').textContent = s.backend; $('fps').textContent = s.fps.toFixed(0);
+    $('hands').textContent = s.hands;
+    $('sim_time').textContent = s.sim_time.toFixed(1) + ' s';
+    $('bodies').textContent = s.bodies + (s.tracers ? ' + ' + s.tracers + ' stars' : '');
+    $('merges').textContent = s.merges;
+    $('energy').textContent = s.bodies ? fmt(s.energy) : '–';
+    const drift = $('drift');
+    if (s.driven) { drift.textContent = 'hand-driven'; drift.className = 'drift-off'; }
+    else if (s.drift === null) { drift.textContent = '–'; drift.className = 'drift-off'; }
+    else {
+      drift.textContent = (s.drift * 100).toFixed(4) + '%';
+      drift.className = Math.abs(s.drift) < 1e-3 ? 'drift-ok' : 'drift-warn';
+    }
+    speedRange = s.time_scale_range;
+    if (!dragging) {
+      $('time_scale').textContent = s.paused ? 'paused' : '×' + s.time_scale.toFixed(2);
+      $('speed').value = toSlider(s.time_scale);
+    }
+    $('pause').firstChild.textContent = s.paused ? 'Resume ' : 'Pause ';
+    if (s.preset !== lastPreset) {
+      history.length = 0; lastPreset = s.preset;
+      document.querySelectorAll('[data-preset]').forEach(b => b.classList.toggle('active', b.dataset.preset === s.preset));
+    }
+    if (s.bodies) {
+      history.push({t: s.sim_time, kinetic: s.kinetic, potential: s.potential, energy: s.energy});
+      while (history.length && s.sim_time - history[0].t > 30) history.shift();
+      if (history.length > 1 && s.sim_time < history[history.length - 2].t) history.length = 0;
+    } else history.length = 0;
+    drawChart();
+  } catch (err) {
+    $('link').textContent = 'Offline'; $('link-dot').classList.remove('ok');
+  }
+}
+setInterval(poll, 250); poll();
+
+// ── Video ──
+const video = $('video'), overlay = $('video-overlay');
+if (CONFIG.mode === 'mjpeg') {
+  video.onload = () => overlay.hidden = true;
+  video.onerror = () => { overlay.hidden = false; overlay.textContent = 'Video stream unavailable'; };
+} else {
+  connectWebRTC();
+}
+
+// WHEP: offer to MediaMTX once ICE gathering finishes; reconnect if it drops.
+async function connectWebRTC() {
+  overlay.hidden = false; overlay.textContent = 'Connecting to video…';
+  const pc = new RTCPeerConnection();
+  pc.addTransceiver('video', {direction: 'recvonly'});
+  pc.ontrack = e => { video.srcObject = e.streams[0]; };
+  video.onplaying = () => overlay.hidden = true;
+  pc.onconnectionstatechange = () => {
+    if (['failed', 'disconnected', 'closed'].includes(pc.connectionState)) {
+      pc.close(); setTimeout(connectWebRTC, 2000);
+    }
+  };
+  try {
+    await pc.setLocalDescription(await pc.createOffer());
+    await new Promise(resolve => {
+      if (pc.iceGatheringState === 'complete') return resolve();
+      pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && resolve();
+      setTimeout(resolve, 2000);
+    });
+    const url = `${location.protocol}//${location.hostname}:${CONFIG.whepPort}/${CONFIG.whepPath}/whep`;
+    const res = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/sdp'},
+                                  body: pc.localDescription.sdp});
+    if (!res.ok) throw new Error('WHEP ' + res.status);
+    await pc.setRemoteDescription({type: 'answer', sdp: await res.text()});
+  } catch (err) {
+    overlay.textContent = 'Waiting for video stream…';
+    pc.close(); setTimeout(connectWebRTC, 2000);
+  }
+}
+</script>
+</body>
+</html>

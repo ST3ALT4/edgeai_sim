@@ -2,69 +2,59 @@
 #  config.py  —  All tunable constants
 # ─────────────────────────────────────────
 
-# Window
+# ── Video ────────────────────────────────
 WIDTH, HEIGHT = 640, 360
 FPS = 30
-WINDOW_TITLE = "Particle Simulator — Hand Controlled"
 
-# ── Tracker backend ─────────────────────
-# auto      -> jetson on aarch64 (GPU), mediapipe on x86 (CPU)
-# mediapipe -> force MediaPipe backend
-# jetson    -> force Jetson-native poseNet body backend (CUDA)
-# mock      -> synthetic hand data (smoke testing)
-HAND_BACKEND = "auto"
+# ── Hand tracking ───────────────────────
+# For main.py only; ds_main.py always tracks hands on the GPU.
+#   opencv -> ResNet-18 hand pose model run by OpenCV
+#   mock   -> no hands (smoke testing)
+HAND_BACKEND = "opencv"
 
-# Jetson pose model — resnet18-hand gives 21 hand keypoints via CUDA.
-JETSON_POSE_MODEL = "resnet18-hand"
+# ── Physics ──────────────────────────────
+# Units: pixels, simulated seconds, and an arbitrary mass unit.
+# G is chosen so a 2000-unit star gives a ~4 s orbit at 100 px.
+G = 1000.0
+SOFTENING = 6.0          # px; keeps the force finite at zero separation
+DT = 1.0 / 240.0         # fixed integration step (simulated seconds)
+MAX_STEPS_PER_FRAME = 32 # beyond this the sim slows down instead of stalling
 
-# Confidence threshold for Jetson pose backend
-JETSON_POSE_THRESHOLD = 0.15
+RADIUS_SCALE = 2.0       # radius = RADIUS_SCALE * mass^(1/3)  (equal density)
+MAX_BODIES = 24          # massive bodies (cost grows as n^2)
+TRACER_COUNT = 400       # massless test particles in the galaxy preset
+CULL_DISTANCE = 1500.0   # px from screen centre; escaped bodies are removed
 
-# ── Particle limits ──────────────────────
-PARTICLE_COUNT_LOW    = 5 
-PARTICLE_COUNT_MID    = 20
-PARTICLE_COUNT_HIGH   = 50
+# ── Time scale ───────────────────────────
+TIME_SCALE_MIN = 0.1
+TIME_SCALE_MAX = 3.0
 
-# ── Particle appearance ──────────────────
-SIZE_SMALL  = 2
-SIZE_MEDIUM = 4
-SIZE_LARGE  = 8
+# ── Gestures ─────────────────────────────
+# Thumb-tip to index-tip gap, as a fraction of palm length. Release is looser
+# than engage (hysteresis) so tracking jitter does not drop a held body.
+PINCH_THRESHOLD = 0.25
+PINCH_RELEASE   = 0.38
+RELEASE_GRACE_FRAMES = 3   # frames of lost pinch/tracking before letting go
 
-# ── Physics defaults ─────────────────────
-GRAVITY_STRONG   =  0.4   # downward
-GRAVITY_ZERO     =  0.0
-GRAVITY_ANTI     = -0.3   # upward
+NEW_BODY_MASS     = 5.0
+NEW_BODY_MASS_MAX = 500.0
+MASS_GROWTH_RATE  = 1.5    # held new bodies grow as exp(rate * seconds)
+GRAB_MARGIN       = 25.0   # px of slack when picking up an existing body
+THROW_SMOOTHING   = 0.5    # 0 = very smooth, 1 = raw hand velocity
+MAX_THROW_SPEED   = 500.0  # px/s
 
-ATTRACT_STRONG   = 0.8    # black hole
-ATTRACT_NEUTRAL  = 0.0
-REPEL_STRONG     = 0.8    # explosion
+WELL_MASS = 1500.0         # mass of the fist gravity well
 
-# ── Motion modes (right hand finger count) ──
-MODE_FREEZE  = 0
-MODE_WIND    = 1
-MODE_ORBITAL = 2
-MODE_CHAOS   = 3
-MODE_WAVE    = 4
-MODE_BOIDS   = 5          # bonus — may be slow
+# Two open palms: normalised hand separation mapped onto the time scale
+TIME_HANDS_NEAR = 0.15
+TIME_HANDS_FAR  = 0.70
+TIME_GESTURE_HOLD = 0.6   # seconds both palms must stay open before time changes
 
-# ── Color palettes ───────────────────────
-PALETTES = {
-    1: [(255, 255, 255)],                                           # Monochrome
-    2: [(255, 60, 0), (255, 140, 0), (255, 220, 0)],               # Fire
-    3: [(0, 120, 255), (0, 220, 255), (0, 200, 180)],              # Ocean
-    4: [(80, 255, 120), (180, 0, 255), (255, 80, 200)],            # Aurora
-    5: None,   # Rainbow — computed per-particle via HSV
-}
-
-# ── Pinch threshold ──────────────────────
-PINCH_THRESHOLD = 0.07   # normalised distance between thumb tip & index tip
-
-# ── Two-hand distance thresholds (fraction of screen width) ──
-IMPLOSION_DIST = 0.15
-BIGBANG_DIST   = 0.70
-
-# ── Lifetime / fade ──────────────────────
-PARTICLE_LIFETIME = 180   # frames  (3 s @ 60 fps)
-
-# ── Trail ────────────────────────────────
-TRAIL_ALPHA = 50        # 0-255 — lower = longer trails
+# ── Appearance ───────────────────────────
+TRAIL_FADE = 3             # brightness lost per frame (0-255); lower = longer
+BODY_COLORS = [            # BGR
+    (255, 190, 90), (120, 220, 120), (90, 140, 255), (230, 130, 220),
+    (220, 220, 110), (120, 200, 255), (200, 160, 255),
+]
+STAR_COLOR   = (110, 215, 255)
+TRACER_COLOR = (200, 170, 150)

@@ -1,153 +1,101 @@
-# Particle Simulator
+# Gravity Lab
 
-Hand-controlled particle simulator.
-
-## Requirements
-
-- Python `3.6+` (Jetson) or `3.10+` (Laptop)
-- Webcam (usually `/dev/video0` on Linux/Jetson)
-- For laptop: `opencv-python`, `mediapipe`, `numpy`
-- For Jetson: `dustynv/jetson-inference` Docker image (provides CUDA + `jetson_utils`)
-
-## Backends
-
-| Backend | Where | Speed | What it does |
-|---------|-------|-------|--------------|
-| `auto` | (default) | — | Picks `jetson` on aarch64, `mediapipe` on x86 |
-| `jetson` | Jetson Nano | 30+ FPS (CUDA) | Body pose → wrist tracking via `poseNet` |
-| `mediapipe` | Laptop/Desktop | 20-30 FPS | 21-point hand landmarks (CPU) |
-| `mock` | Anywhere | 60 FPS | Synthetic hand data for testing |
-
-Set in `config.py` → `HAND_BACKEND` or via env var: `HAND_BACKEND=mock python3 main.py`
-
----
-
-## Windows / Linux Laptop: Setup and Run
-
-1) Open terminal in project folder.
-
-2) Install dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-3) Run:
-
-```bash
-python main.py
-```
-
----
-
-## Jetson Nano (Docker) — Recommended
-
-### First Time Setup (run once, ~3 minutes)
-
-```bash
-cd /sdcard/Particle_SIMULATOR
-chmod +x scripts/*.sh
-./scripts/build_jetson.sh
-```
-
-This builds a Docker image (`particle-sim`) with all dependencies pre-installed.
-
-### Run the App (instant every time)
-
-```bash
-export DISPLAY=:1
-./scripts/run_jetson.sh
-```
-
-That's it. No waiting, no installs.
-
-### Optional flags
-
-```bash
-# Custom display (default :1 for VNC)
-DISPLAY=:0 ./scripts/run_jetson.sh
-
-# Different camera
-CAMERA_DEVICE=/dev/video1 ./scripts/run_jetson.sh
-
-# Smoke test without camera
-HAND_BACKEND=mock ./scripts/run_jetson.sh
-
-# Force a specific backend
-HAND_BACKEND=jetson ./scripts/run_jetson.sh
-```
-
-### How the Jetson backend works
-
-The `jetson` backend uses `poseNet("resnet18-hand")` — a hand pose model that runs
-on CUDA at 30+ FPS. It detects 21 hand keypoints.
-
-- **Hand position** → controls particle physics (gravity, attraction, count, size)
-- **Fingers extended** → controls motion modes and color palettes
-- **Wrist tilt** → controls vortex rotation
-
-The camera should show your hands clearly for hand pose detection.
-
----
-
-## Jetson Nano (Docker) — Manual Command
-
-If you prefer a one-liner instead of the scripts:
-
-```bash
-export DISPLAY=:1
-xhost +local:docker
-
-docker run --rm -it --runtime nvidia --network host --ipc host \
-  --device /dev/video0 \
-  -e DISPLAY=$DISPLAY \
-  -e HAND_BACKEND=auto \
-  -v /tmp/.X11-unix:/tmp/.X11-unix \
-  -v /sdcard/Particle_SIMULATOR:/workspace/Particle_SIMULATOR \
-  particle-sim \
-  python3 main.py
-```
-
-> **Note:** This requires `./scripts/build_jetson.sh` to have been run first.
-> If you haven't built the image, replace `particle-sim` with
-> `dustynv/jetson-inference:r32.7.1` — but you'll need to install deps manually.
-
----
-
-## Jetson Nano (Native — no Docker)
-
-1) Install system libraries + venv:
-
-```bash
-sudo apt update
-sudo apt install -y libgl1 libglib2.0-0 libsm6 libxext6 libxrender1
-python3 -m venv --system-site-packages venv
-source venv/bin/activate
-pip install -r requirements.jetson.txt
-```
-
-2) Run:
-
-```bash
-HAND_BACKEND=jetson python3 main.py
-```
-
-> Requires `jetson_utils` and `jetson_inference` available at system level (JetPack).
-
----
-
-## Troubleshooting
-
-- **`ImportError: libGL.so.1`**: install `libgl1` and related system libs.
-- **`jetson_utils` import fails**: check that you're running inside the `dustynv/jetson-inference` container or have JetPack installed.
-- **Camera open failed**: check `ls /dev/video*` and permissions (`sudo chmod 666 /dev/video0`).
-- **No window over SSH**: use VNC or `ssh -X` with a local X server.
-- **Slow over VNC**: expected — lower `FPS` to `15` and resolution to `320x240` in `config.py`.
-- **No hand detected**: make sure your hand is clearly visible in the camera frame.
-
----
+A hand-controlled gravity simulator. Pinch to create planets, throw them into
+orbit, and make a fist to bend space around your hand.
 
 ## Controls
 
-All controls are gesture-based via hand tracking. See the in-browser HUD for details.
-A "Reset Canvas" button is available in the web UI.
+| Gesture | Effect |
+|---------|--------|
+| Pinch empty space | Create a body; it gains mass while you hold it |
+| Flick and release | Launch it |
+| Pinch a body | Grab it, then move or throw it |
+| Fist | Gravity well at your palm |
+| Two open palms | Hold, then apart = faster time, together = slower |
+
+Everything except the time gesture works with one hand.
+Buttons on the web page load presets (solar system, binary star, figure-8,
+galaxy flyby, empty space), pause, change speed and clear trails.
+
+## Physics
+
+- Newtonian N-body gravity, softened at very short range so forces stay finite.
+- Velocity Verlet integration with a fixed 1/240 s step. There is no damping,
+  speed limit or edge wrapping, so energy and momentum are conserved.
+- Bodies that touch merge into one. Mass and momentum are conserved, but some
+  kinetic energy is lost, so total energy drops at each merge.
+- The display shows kinetic, potential and total energy. "Drift" is the
+  numerical error since you last touched the system or two bodies merged.
+- The galaxy's 400 stars are massless tracers: they feel gravity but exert none.
+
+Units are pixels, simulated seconds and an arbitrary mass unit; see `config.py`.
+
+## Two ways to run it
+
+| | Laptop | Jetson Nano |
+|---|---|---|
+| Program | `main.py` | `ds_main.py` (DeepStream 6.0.1, in Docker) |
+| Hand tracking | ResNet-18 hand, OpenCV on the CPU | ResNet-18 hand, TensorRT on the GPU |
+| Video to browser | MJPEG | Hardware H.264 over WebRTC |
+
+Physics, gestures, drawing, hand model and web page are the same code. Both use
+Python 3.6, matching L4T R32.7.x (JetPack 4.6.x), the last release for the Nano.
+
+## Hand tracking
+
+Hands are found by NVIDIA's `resnet18-hand` pose model, from
+[trt_pose_hand](https://github.com/NVIDIA-AI-IOT/trt_pose_hand) and
+[jetson-inference](https://github.com/dusty-nv/jetson-inference). It returns 21
+joint heatmaps and 20 part affinity fields; `hand_pose.py` turns them into hands.
+
+It sees the whole frame at 224x224, so stay fairly close to the camera and keep
+your hands upright: upside-down hands are often missed.
+
+## Laptop
+
+```bash
+scripts/setup_laptop.sh          # once: creates ./venv with Python 3.6.9
+venv/bin/python main.py          # then open http://localhost:5000
+venv/bin/python smoke_test.py    # checks without a camera
+```
+
+`uv` has no Python 3.6 builds, so the script takes Python from conda-forge.
+The first run downloads the hand model (77 MB). The model takes about 60 ms per
+frame on a laptop CPU, so expect around 15 FPS.
+
+## Jetson Nano
+
+Needs JetPack 4.6.x with its NVIDIA container runtime, and a USB webcam that
+supports MJPEG at 640x360.
+
+```bash
+scripts/build.sh     # once: builds the image `gravity-lab` (0.4 GB base download)
+scripts/run.sh       # then open http://<nano-ip>:5000
+```
+
+The image contains no CUDA: the Nano shares its own CUDA and TensorRT libraries
+with the container. The first run downloads the hand model (77 MB) and builds its
+TensorRT engine, which takes several minutes; both are then cached in `networks/`.
+
+At start-up, look for `[INFO] H.264 encoder: hardware`. If it reports software
+instead, it still works, but slowly. A `[PERF]` line then shows the frame rate
+every 5 seconds.
+
+Options:
+
+```bash
+CAMERA_DEVICE=/dev/video1 scripts/run.sh
+CAMERA_DEVICE=/path/video.avi scripts/run.sh   # a file instead of a camera
+MODE=cpu scripts/run.sh                        # main.py in the same container
+```
+
+Ports: 5000 (page), 8889 (WebRTC signalling), 8189/UDP (WebRTC video).
+
+## Troubleshooting
+
+- **Camera not found**: check `ls /dev/video*`, or set `CAMERA_DEVICE`.
+- **Page loads but no video on the Nano**: check that ports 8889 and 8189/UDP are reachable.
+- **`Illegal instruction` on the Nano outside Docker**: `export OPENBLAS_CORETYPE=ARMV8`.
+- **Slow on the Nano**: `sudo nvpmodel -m 0 && sudo jetson_clocks`, then lower `TRACER_COUNT` in `config.py`.
+- **Engine errors after copying the project between machines**: delete `networks/*.engine`; they only fit the GPU that built them.
+- **Pinch hard to trigger or release**: adjust `PINCH_THRESHOLD` and `PINCH_RELEASE` in `config.py`.
